@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#10131a">
+<title>Old iPad Cinema</title>
+<style>
+:root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#10131a;color:#f4f6fb;min-height:100vh}
+main{width:min(920px,100%);margin:auto;padding:22px 16px 40px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.logo{width:42px;height:42px;border-radius:12px;background:#293b61;display:grid;place-items:center;font-size:22px}
+h1{font-size:22px;margin:0}
+.sub{color:#aeb8c8;font-size:13px;margin-top:4px}
+.panel{background:#191f2b;border:1px solid #2a3445;border-radius:16px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:13px;color:#c8d0dc;margin:0 0 8px}
+input,select,button{font:inherit}
+input,select{width:100%;background:#0f141e;color:#fff;border:1px solid #3a465a;border-radius:10px;padding:13px;min-height:46px}
+.actions{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+button{border:0;border-radius:10px;padding:12px 17px;min-height:44px;font-weight:650;cursor:pointer}
+.primary{background:#4c83ee;color:white;flex:1}
+.secondary{background:#303a4b;color:#fff}
+video{display:block;width:100%;max-height:68vh;background:#000;border-radius:12px}
+.status{font-size:13px;color:#bdc7d6;line-height:1.5;margin-top:12px;overflow-wrap:anywhere}
+.tip{font-size:13px;color:#aeb8c8;line-height:1.55}
+h2{font-size:16px;margin:0 0 12px}
+small{color:#9eabba}
+a{color:#9fc0ff}
+footer{font-size:12px;color:#8995a7;line-height:1.5;margin-top:18px}
+@media(min-width:650px){.row{display:grid;grid-template-columns:1fr 150px;gap:12px;align-items:end}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="logo">▶</div>
+  <div><h1>Old iPad Cinema</h1><div class="sub">Лёгкий видеоплеер для старых iPad и Safari</div></div>
+</header>
+
+<section class="panel">
+  <h2>Источник видео</h2>
+  <label for="mediaUrl">Прямая ссылка на M3U8 или MP4</label>
+  <input id="mediaUrl" type="url" inputmode="url" autocomplete="url"
+         placeholder="https://example.com/movie.m3u8">
+  <div class="row" style="margin-top:12px">
+    <div>
+      <label for="mediaType">Тип источника</label>
+      <select id="mediaType">
+        <option value="auto">Определить автоматически</option>
+        <option value="hls">HLS / M3U8</option>
+        <option value="mp4">MP4</option>
+      </select>
+    </div>
+    <div class="actions" style="margin-top:0">
+      <button class="primary" id="playBtn">Открыть видео</button>
+    </div>
+  </div>
+  <div class="actions">
+    <button class="secondary" id="clearBtn" type="button">Очистить</button>
+    <button class="secondary" id="copyBtn" type="button">Скопировать ссылку</button>
+  </div>
+  <div class="status" id="status" role="status" aria-live="polite">Вставь прямую ссылку на видео и нажми «Открыть видео».</div>
+</section>
+
+<section class="panel">
+  <h2>Видеоплеер</h2>
+  <video id="player" controls playsinline webkit-playsinline preload="metadata"></video>
+  <div class="status" id="details">Ожидание источника.</div>
+</section>
+
+<section class="panel">
+  <h2>Если видео не запускается</h2>
+  <div class="tip">
+    • Проверь, что ссылка ведёт непосредственно на файл MP4 или плейлист M3U8, а не на страницу фильма.<br>
+    • Источник должен разрешать запросы с этого сайта (CORS).<br>
+    • На iPad попробуй открыть страницу по HTTPS и нажать воспроизведение вручную.<br>
+    • Защищённое DRM-видео, некоторые кодеки и закрытые ссылки с токенами могут не работать.<br>
+    • Если ссылка временная, получи новую ссылку у официального источника.
+  </div>
+</section>
+
+<footer>
+  Прототип работает в браузере и не загружает видео на сторонний сервер. Используй ссылки на видео, к которым у тебя есть законный доступ.
+</footer>
+</main>
+
+<!-- HLS.js нужен только браузерам с Media Source Extensions; iOS Safari обычно использует встроенный HLS. -->
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.18/dist/hls.min.js"></script>
+<script>
+(function(){
+  var video = document.getElementById('player');
+  var urlInput = document.getElementById('mediaUrl');
+  var typeInput = document.getElementById('mediaType');
+  var status = document.getElementById('status');
+  var details = document.getElementById('details');
+  var hls = null;
+
+  function say(message){ status.textContent = message; }
+  function cleanup(){
+    if(hls){ try{hls.destroy();}catch(e){} hls = null; }
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+  }
+  function isHls(url){ return /\.m3u8($|[?#])/i.test(url); }
+
+  document.getElementById('playBtn').addEventListener('click', function(){
+    var url = urlInput.value.trim();
+    if(!url){ say('Сначала вставь ссылку на видео.'); return; }
+    if(!/^https?:\/\//i.test(url)){ say('Нужна полная ссылка, начинающаяся с https:// или http://'); return; }
+
+    var type = typeInput.value;
+    if(type === 'auto') type = isHls(url) ? 'hls' : 'mp4';
+    cleanup();
+    details.textContent = 'Источник: ' + (type === 'hls' ? 'HLS / M3U8' : 'MP4');
+    say('Подключаю источник…');
+
+    if(type === 'mp4'){
+      video.src = url;
+      video.load();
+      say('MP4 подключён. Нажми Play в плеере.');
+      return;
+    }
+
+    var nativeHls = video.canPlayType('application/vnd.apple.mpegurl') ||
+                    video.canPlayType('application/x-mpegURL');
+    if(nativeHls){
+      video.src = url;
+      video.load();
+      say('Используется встроенная поддержка HLS в Safari. Нажми Play.');
+    } else if(window.Hls && Hls.isSupported()){
+      hls = new Hls({enableWorker:false, maxBufferLength:20});
+      hls.loadSource(url);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, function(){
+        say('HLS-плейлист загружен. Нажми Play.');
+      });
+      hls.on(Hls.Events.ERROR, function(event, data){
+        if(data && data.fatal){
+          say('Ошибка HLS: ' + (data.details || data.type || 'неизвестная ошибка') +
+              '. Проверь доступность ссылки и CORS.');
+          if(hls){ hls.destroy(); hls = null; }
+        }
+      });
+    } else {
+      say('Этот браузер не поддерживает воспроизведение HLS через доступные методы. Попробуй MP4 или другой браузер/устройство.');
+    }
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', function(){
+    cleanup(); urlInput.value=''; say('Источник очищен.'); details.textContent='Ожидание источника.';
+  });
+  document.getElementById('copyBtn').addEventListener('click', function(){
+    var value=urlInput.value.trim();
+    if(!value){say('Поле ссылки пустое.');return;}
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(value).then(function(){say('Ссылка скопирована.');})
+      .catch(function(){say('Не удалось скопировать автоматически. Выдели ссылку вручную.');});
+    } else { urlInput.focus(); urlInput.select(); say('Выдели ссылку и скопируй её вручную.'); }
+  });
+  video.addEventListener('error', function(){
+    var e=video.error;
+    if(e) details.textContent='Ошибка воспроизведения (код '+e.code+'). Возможны недоступный URL, неподдерживаемый кодек, CORS или ограничение источника.';
+  });
+  video.addEventListener('playing', function(){say('Видео воспроизводится.');});
+  video.addEventListener('waiting', function(){say('Буферизация…');});
+})();
+</script>
+</body>
+</html>
